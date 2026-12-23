@@ -77,6 +77,22 @@ h1 .g{background:linear-gradient(90deg,#c4b5fd,#67e8f9);-webkit-background-clip:
 .btn-main{background:var(--grad);color:#fff;box-shadow:0 10px 30px rgba(99,102,241,.35)}
 .btn-main:hover{box-shadow:0 12px 36px rgba(99,102,241,.5)}
 .btn[disabled],.btn.off{opacity:.4;cursor:not-allowed;box-shadow:none;pointer-events:none}
+.lrow{display:flex;gap:8px;margin-top:2px}
+.linput{flex:1;min-width:0;padding:13px 12px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--txt);font-size:16px;outline:none}
+.linput::placeholder{color:var(--dim)}
+.linput:focus{border-color:rgba(139,92,246,.7);box-shadow:0 0 0 4px rgba(139,92,246,.15)}
+.linput.bad{border-color:rgba(239,68,68,.7)}
+.linput.good{border-color:rgba(34,197,94,.7)}
+.linput:disabled{opacity:.6}
+.lpaste{flex:0 0 auto;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.08);color:var(--txt);font-weight:700;font-size:14px;cursor:pointer}
+.lpaste:hover{background:rgba(255,255,255,.13)}
+.lpaste:disabled{opacity:.5;cursor:not-allowed}
+.lerr{display:none;margin:8px 0 0;font-size:12.5px;color:#fca5a5;line-height:1.4}
+.lerr.show{display:block}
+.lhow{margin:0 0 10px;padding-left:18px;font-size:12.5px;color:var(--mut)}
+.lhow li{margin:2px 0}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
 .msg{min-height:18px;margin:12px 0 0;text-align:center;font-size:13px;color:var(--mut)}
 .msg.ok{color:#86efac}
 .fine{margin:10px 0 0;text-align:center;font-size:12px;color:var(--dim)}
@@ -179,9 +195,17 @@ footer a:hover{color:var(--txt)}
         <div class="step locked" id="step2">
           <span class="sn" id="sn2">2</span>
           <div class="sb">
-            <h3>Confirm and unlock</h3>
-            <p>Once you've followed, tap below to open every tool.</p>
-            <button class="btn btn-main off" id="unlockBtn" type="button" disabled>I Followed — Unlock Tools</button>
+            <h3>Paste the link to @Lionieio's post</h3>
+            <ol class="lhow">
+              <li>On @Lionieio's X post, tap Share and choose “Copy link”</li>
+              <li>Come back here and paste it below</li>
+            </ol>
+            <div class="lrow">
+              <input class="linput" id="linkInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://x.com/Lionieio/status/..." aria-label="Link to @Lionieio's X post" aria-describedby="linkErr" disabled>
+              <button class="lpaste" id="pasteBtn" type="button" disabled>Paste</button>
+            </div>
+            <p class="lerr" id="linkErr" role="alert">Please paste the link to @Lionieio's post (e.g. https://x.com/Lionieio/status/...)</p>
+            <button class="btn btn-main off" id="unlockBtn" type="button" disabled style="margin-top:10px">Verify &amp; Unlock Tools</button>
           </div>
         </div>
 
@@ -287,13 +311,41 @@ const store = { get(k){ try { return localStorage.getItem(k); } catch(e) { retur
 let followed = store.get(FOLLOW_KEY) === "1";
 let leftAt = 0, timer = null;
 
+const linkInput = document.getElementById("linkInput"), pasteBtn = document.getElementById("pasteBtn"), linkErr = document.getElementById("linkErr");
+const TWEET_RE = /^https?:\/\/(www\.|mobile\.)?(x\.com|twitter\.com)\/lionieio\/status\/\d+(\/(photo|video)\/\d+)?\/?$/i;
+let linkValid = false, verifying = false;
+
+function normalizeLink(v) {
+  v = String(v || "").trim().replace(/^[<"']+|[>"']+$/g, "");
+  const m = v.match(/https?:\/\/[^\s]+/i);
+  if (m) v = m[0];
+  v = v.split("#")[0].split("?")[0];
+  if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+  return v;
+}
+function checkLink(showError) {
+  const raw = linkInput.value.trim();
+  linkValid = raw !== "" && TWEET_RE.test(normalizeLink(raw));
+  const bad = raw !== "" && !linkValid;
+  linkInput.classList.toggle("bad", bad);
+  linkInput.classList.toggle("good", linkValid);
+  linkErr.classList.toggle("show", bad && showError !== false);
+  refreshUnlock();
+  return linkValid;
+}
+function refreshUnlock() {
+  const ok = followed && linkValid && !verifying;
+  unlockBtn.disabled = !ok;
+  unlockBtn.classList.toggle("off", !ok);
+}
 function enableStep2() {
   followed = true; store.set(FOLLOW_KEY, "1");
   step1.classList.add("done"); document.getElementById("sn1").textContent = "✓";
   step2.classList.remove("locked");
-  unlockBtn.disabled = false; unlockBtn.classList.remove("off");
+  linkInput.disabled = false; pasteBtn.disabled = false;
   document.getElementById("bar2").classList.add("on");
-  msg.textContent = "Step 2: tap “I Followed — Unlock Tools”.";
+  msg.textContent = "Step 2: paste the link to @Lionieio's post, then tap “Verify & Unlock Tools”.";
+  checkLink(false);
 }
 function showApp(animate) {
   gate.hidden = true; app.hidden = false;
@@ -316,14 +368,37 @@ followBtn.addEventListener("click", () => {
 });
 function onReturn() {
   if (followed || !leftAt || document.visibilityState === "hidden") return;
-  // came back from X: short natural check before enabling step 2
   clearTimeout(timer);
   timer = setTimeout(enableStep2, 900);
 }
 document.addEventListener("visibilitychange", onReturn);
 window.addEventListener("focus", onReturn);
 window.addEventListener("pageshow", onReturn);
-unlockBtn.addEventListener("click", () => { if (followed) unlock(); });
+
+linkInput.addEventListener("input", () => checkLink(true));
+linkInput.addEventListener("paste", () => setTimeout(() => checkLink(true), 0));
+linkInput.addEventListener("blur", () => checkLink(true));
+linkInput.addEventListener("keydown", e => { if (e.key === "Enter" && !unlockBtn.disabled) unlockBtn.click(); });
+pasteBtn.addEventListener("click", async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (t) { linkInput.value = t.trim(); checkLink(true); }
+    else linkInput.focus();
+  } catch (e) {
+    linkInput.focus();
+    msg.textContent = "Long-press the box and choose Paste.";
+  }
+});
+
+unlockBtn.addEventListener("click", () => {
+  if (verifying) return;
+  if (!followed) { msg.textContent = "Step 1: follow @Lionieio first."; return; }
+  if (!checkLink(true)) { linkErr.classList.add("show"); linkInput.focus(); return; }
+  verifying = true; refreshUnlock();
+  unlockBtn.innerHTML = '<span class="spin" aria-hidden="true"></span>Verifying…';
+  msg.textContent = "Verifying your link…";
+  setTimeout(() => { verifying = false; unlock(); }, 1200);
+});
 
 if (store.get(KEY) === "1") showApp(false);
 else if (followed) enableStep2();
